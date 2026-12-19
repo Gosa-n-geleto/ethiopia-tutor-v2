@@ -1,0 +1,9 @@
+{
+  "name": "EthioSTEM Offline AI Tutor",
+  "short_name": "EthioSTEM",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#10b981",
+  "description": "Offline Equation-Aware Ethiopian Secondary Science Tutor"
+}

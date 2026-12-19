@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EthioSTEM Offline AI Tutor v2</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#10b981" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 14px; }
+    .proof-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 14px; font-size: 12px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
+      border-radius: 999px; font-weight: 600; background: #1e293b;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .dot.offline { background: var(--warn); }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center;
+    }
+    select, button, textarea, input {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 11px; font-size: 14px; font-family: inherit;
+    }
+    textarea { width: 100%; min-height: 82px; resize: vertical; }
+    button.primary {
+      background: var(--accent); color: #052e16; font-weight: 700; border: none; cursor: pointer;
+    }
+    button.secondary { cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+    .chip {
+      font-size: 12px; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--border);
+      background: #0f172a; color: #cbd5e1; cursor: pointer;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; margin-top: 14px;
+    }
+    .answer { white-space: pre-wrap; font-size: 15px; }
+    .calc-box {
+      margin-top: 10px; padding: 9px 11px; border-radius: 8px;
+      background: #064e3b; border: 1px solid #10b981; font-family: ui-monospace, monospace; font-size: 13px;
+    }
+    .meta-row {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted);
+    }
+    .cite {
+      margin-top: 10px; padding: 10px; border-radius: 8px; background: #0f172a;
+      border-left: 3px solid var(--accent); font-size: 13px;
+    }
+    .cite-head { font-weight: 700; color: #a7f3d0; margin-bottom: 4px; }
+    .calc-tool { display: flex; gap: 8px; margin-top: 8px; }
+    .calc-tool input { flex: 1; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="proof-bar">
+    <span class="pill"><span id="netDot" class="dot"></span><span id="netLabel">Checking...</span></span>
+    <span class="pill" id="packStatus">Offline Pack: Loading...</span>
+    <span class="pill" id="engineBadge">Engine: Auto</span>
+    <span class="pill" id="statsBadge">Queries: 0</span>
+  </div>
+
+  <h1>EthioSTEM Offline AI Tutor v2</h1>
+  <p class="sub">Equation-Aware Ethiopian Grade 12 Science Retrieval + Sandboxed Math. Flip Airplane Mode anytime to test zero-internet tutoring.</p>
+
+  <div class="controls">
+    <select id="subject">
+      <option value="All">All Subjects (4 Books)</option>
+      <option value="Chemistry">Chemistry</option>
+      <option value="Physics">Physics</option>
+      <option value="Biology">Biology</option>
+      <option value="Mathematics">Mathematics</option>
+    </select>
+    <label style="font-size:13px; display:flex; align-items:center; gap:6px;">
+      <input type="checkbox" id="useLlm" checked /> Use Classroom 1.5B LLM (when on node Wi-Fi)
+    </label>
+    <button class="secondary" id="syncPackBtn">Refresh Offline Pack</button>
+  </div>
+
+  <textarea id="query" placeholder="Ask a Grade 12 Chemistry, Physics, Biology, or Math question..."></textarea>
+
+  <div class="chips">
+    <span class="chip" data-q="Calculate the pH of a 0.10 M CH3COOH solution given Ka = 1.8e-5.">Chem: Weak Acid pH</span>
+    <span class="chip" data-q="Find the standard cell potential E°cell for Zn2+/Zn (-0.76 V) and Cu2+/Cu (+0.34 V).">Chem: Galvanic Cell</span>
+    <span class="chip" data-q="What is the difference between Gram-positive and Gram-negative bacteria?">Bio: Conceptual (No Calc)</span>
+    <span class="chip" data-q="How is horizontal range calculated for projectile motion?">Phys: Projectile Range</span>
+    <span class="chip" data-q="Who wrote Romeo and Juliet in Grade 12 English?">OOS Test: English Distractor</span>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="askBtn">Ask Offline Tutor</button>
+    <button class="secondary" id="clearBtn">Clear</button>
+  </div>
+
+  <div id="resultArea"></div>
+
+  <div class="card">
+    <strong style="font-size:14px;">Offline Deterministic Scientific Calculator (Zero-Hallucination)</strong>
+    <div class="calc-tool">
+      <input id="manualCalc" placeholder="e.g. -log10(sqrt(1.8e-5 * 0.10))" />
+      <button class="secondary" id="calcBtn">Compute</button>
+    </div>
+    <div id="manualCalcOut" style="margin-top:8px; font-family: ui-monospace, monospace; font-size:13px; color:#a7f3d0;"></div>
+  </div>
+</div>
+
+<script>
+// ---------------- IndexedDB Storage (Supports full 8-book 20 MB+ pack) ----------------
+const DB_NAME = "EthioSTEM_DB";
+const STORE = "kv";
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbPut(key, val) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(val, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function idbGet(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ---------------- Session & Offline Telemetry Queue ----------------
+let sessionId = localStorage.getItem("ethiostem_sid");
+if (!sessionId) {
+  sessionId = "stu_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  localStorage.setItem("ethiostem_sid", sessionId);
+}
+
+let OFFLINE_PACK = null;
+let LOCAL_INDEX = null;
+
+// ---------------- Client-Side Equation-Aware BM25 + Confidence Gate ----------------
+const SUB_MAP = {
+  "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9",
+  "⁺":"+","⁻":"-","⁼":"=","⁽":"(","⁾":")","ⁿ":"n",
+  "₀":"0","₁":"1","₂":"2","₃":"3","₄":"4","₅":"5","₆":"6","₇":"7","₈":"8","₉":"9",
+  "₊":"+","₋":"-","₌":"=","₍":"(","₎":")"
+};
+const STOP = new Set([
+  "the","and","for","that","with","this","from","are","was","were","have","has","had",
+  "not","but","what","when","where","which","who","how","why","can","will","into","about",
+  "than","then","them","they","their","there","these","those","given","explain","describe","state"
+]);
+
+function foldUnicode(s) {
+  return s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]/g, ch => SUB_MAP[ch] || ch);
+}
+
+function tokenizeEqJS(text) {
+  const rejoined = text.replace(/([A-Za-z0-9⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]+)\s*([+-])(?=\s|$|[.,;)])/g, "$1$2");
+  const matches = rejoined.match(/[A-Za-z0-9⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉°]+(?:[+-](?![A-Za-z0-9]))?/g) || [];
+  const out = [];
+  for (const raw of matches) {
+    const low = raw.toLowerCase();
+    if (low.length < 2 && !/^[a-z0-9]$/.test(low)) continue;
+    if (STOP.has(low)) continue;
+    out.push(low);
+    const asc = foldUnicode(low);
+    if (asc !== low) out.push(asc);
+    const base = asc.replace(/[+-]+$/, "");
+    if (base && base !== asc && base.length >= 2) out.push(base);
+  }
+  return out;
+}
+
+function buildLocalIndex(pack) {
+  const chunks = pack.chunks || [];
+  const N = chunks.length;
+  const docTfs = [];
+  const docLens = [];
+  const df = new Map();
+  let totalLen = 0;
+
+  for (const c of chunks) {
+    const anchored = `${c.section || ""}. ${c.section || ""}. ${c.text || ""}`;
+    const toks = tokenizeEqJS(anchored);
+    const tf = new Map();
+    for (const t of toks) tf.set(t, (tf.get(t) || 0) + 1);
+    docTfs.push(tf);
+    docLens.push(Math.max(1, toks.length));
+    totalLen += Math.max(1, toks.length);
+    for (const t of tf.keys()) df.set(t, (df.get(t) || 0) + 1);
+  }
+
+  const idf = new Map();
+  for (const [term, freq] of df.entries()) {
+    idf.set(term, Math.log((N - freq + 0.5) / (freq + 0.5) + 1.0));
+  }
+  return { chunks, N, docTfs, docLens, avgdl: totalLen / Math.max(1, N), idf, tau: pack.tau || 0.16 };
+}
+
+function localSearch(query, subjectFilter) {
+  const t0 = performance.now();
+  const idx = LOCAL_INDEX;
+  if (!idx || !idx.N) return null;
+
+  const qToks = tokenizeEqJS(query);
+  const k1 = 1.5, b = 0.75;
+  const scored = [];
+  let maxBm = 0;
+
+  for (let i = 0; i < idx.N; i++) {
+    const c = idx.chunks[i];
+    if (subjectFilter && subjectFilter !== "All" && c.subject.toLowerCase() !== subjectFilter.toLowerCase()) {
+      continue;
+    }
+    let s = 0;
+    const tfMap = idx.docTfs[i];
+    const dl = idx.docLens[i];
+    for (const term of new Set(qToks)) {
+      const termIdf = idx.idf.get(term);
+      const tf = tfMap.get(term) || 0;
+      if (termIdf && tf > 0) {
+        s += termIdf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (dl / idx.avgdl))));
+      }
+    }
+    if (s > maxBm) maxBm = s;
+    scored.push({ idx: i, score: s });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored.slice(0, 3).filter(x => x.score > 0);
+  const confidence = Number((0.65 * (maxBm / 20.0) + 0.35 * Math.min(1, maxBm / 12.0)).toFixed(4));
+  const abstained = confidence < idx.tau || top.length === 0;
+  const ms = Number((performance.now() - t0).toFixed(2));
+
+  if (abstained) {
+    return {
+      answer: "Out of syllabus scope (Offline Confidence Gate). No strong textbook match found in the cached Ethiopian Grade 12 Natural Science curriculum.",
+      mode: "airplane_mode_abstain",
+      abstained: true,
+      numeric_intent: false,
+      calc_expr: null,
+      calc_value: null,
+      citations: [],
+      metrics: { confidence, routed_group: "None", retrieval_ms: ms, total_ms: ms }
+    };
+  }
+
+  const citations = top.map(t => {
+    const c = idx.chunks[t.idx];
+    return { subject: c.subject, unit: c.unit, section: c.section, page: c.page, score: Number(t.score.toFixed(3)), text: c.text };
+  });
+  const topC = citations[0];
+  const answerText = `Offline Grounded Textbook Answer (${topC.subject} Unit ${topC.unit}, p.${topC.page}):\n\n${topC.text}`;
+
+  return {
+    answer: answerText,
+    mode: "airplane_mode_local_bm25",
+    abstained: false,
+    numeric_intent: /\d|calculate|find|ph|solve/i.test(query),
+    calc_expr: null,
+    calc_value: null,
+    citations,
+    metrics: { confidence, routed_group: `${topC.subject}::Unit ${topC.unit}`, retrieval_ms: ms, total_ms: ms }
+  };
+}
+
+// ---------------- Safe Offline Math Evaluator ----------------
+function safeEvalMathJS(raw) {
+  const cleaned = raw.trim()
+    .replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/\^/g, "**");
+  if (!/^[0-9eE+\-*/().,\s_a-zA-Z]+$/.test(cleaned)) throw new Error("Unsupported symbol");
+  const allowed = new Set(["log10", "log", "ln", "sqrt", "exp", "abs", "pow", "round", "sin", "cos", "tan", "pi", "e"]);
+  const words = cleaned.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
+  for (const w of words) {
+    if (!allowed.has(w) && !/^[eE]$/.test(w)) throw new Error("Disallowed identifier: " + w);
+  }
+  const fn = new Function(
+    "log10","log","ln","sqrt","exp","abs","pow","round","sin","cos","tan","pi","e",
+    `"use strict"; return (${cleaned});`
+  );
+  const val = fn(Math.log10, Math.log, Math.log, Math.sqrt, Math.exp, Math.abs, Math.pow, Math.round, Math.sin, Math.cos, Math.tan, Math.PI, Math.E);
+  if (typeof val !== "number" || !Number.isFinite(val)) throw new Error("Non-finite result");
+  return val;
+}
+
+// ---------------- Sync Pack & Telemetry ----------------
+async function refreshPack() {
+  const statusEl = document.getElementById("packStatus");
+  try {
+    const res = await fetch("/api/offline-bundle", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const pack = await res.json();
+    await idbPut("curriculum_pack", pack);
+    OFFLINE_PACK = pack;
+    LOCAL_INDEX = buildLocalIndex(pack);
+    statusEl.textContent = `Offline Pack: ${pack.count} chunks READY`;
+  } catch {
+    const cached = await idbGet("curriculum_pack");
+    if (cached) {
+      OFFLINE_PACK = cached;
+      LOCAL_INDEX = buildLocalIndex(cached);
+      statusEl.textContent = `Offline Pack: ${cached.count} chunks (Cached)`;
+    } else {
+      statusEl.textContent = "Offline Pack: Not cached yet";
+    }
+  }
+}
+
+async function queueOfflineEvent(res, subject) {
+  const queue = (await idbGet("telemetry_queue")) || [];
+  queue.push({
+    timestamp_utc: new Date().toISOString(),
+    session_id: sessionId,
+    subject: subject || "All",
+    routed_group: res.metrics.routed_group,
+    confidence: res.metrics.confidence,
+    abstained: res.abstained,
+    numeric_intent: res.numeric_intent,
+    calc_used: false,
+    retrieval_ms: res.metrics.retrieval_ms
+  });
+  await idbPut("telemetry_queue", queue);
+}
+
+async function flushOfflineTelemetry() {
+  if (!navigator.onLine) return;
+  const queue = (await idbGet("telemetry_queue")) || [];
+  if (!queue.length) return;
+  try {
+    const r = await fetch("/api/sync-telemetry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ events: queue })
+    });
+    if (r.ok) await idbPut("telemetry_queue", []);
+  } catch {}
+}
+
+async function updateStatsBadge() {
+  try {
+    const r = await fetch("/api/stats");
+    if (r.ok) {
+      const s = await r.json();
+      document.getElementById("statsBadge").textContent =
+        `Logged: ${s.total_queries} Qs / ${s.unique_devices} Devices`;
+    }
+  } catch {}
+}
+
+function updateNetUI() {
+  const online = navigator.onLine;
+  document.getElementById("netDot").className = online ? "dot" : "dot offline";
+  document.getElementById("netLabel").textContent = online ? "ONLINE (NODE READY)" : "OFFLINE (AIRPLANE MODE)";
+  if (online) {
+    flushOfflineTelemetry();
+    updateStatsBadge();
+  }
+}
+
+function renderResult(data) {
+  document.getElementById("engineBadge").textContent = `Engine: ${data.mode}`;
+  const calcHtml = data.calc_value !== null && data.calc_value !== undefined
+    ? `<div class="calc-box">AST Verified: ${escapeHtml(data.calc_expr)} = <strong>${data.calc_value}</strong></div>`
+    : "";
+  const citesHtml = (data.citations || []).map(c => `
+    <div class="cite">
+      <div class="cite-head">${escapeHtml(c.subject)} · Unit ${c.unit} · p.${escapeHtml(String(c.page))} — ${escapeHtml(c.section)}</div>
+      <div>${escapeHtml(c.text)}</div>
+    </div>
+  `).join("");
+
+  document.getElementById("resultArea").innerHTML = `
+    <div class="card">
+      <div class="answer">${escapeHtml(data.answer)}</div>
+      ${calcHtml}
+      <div class="meta-row">
+        <span>Confidence C(q): <strong>${data.metrics.confidence}</strong></span>
+        <span>Routed: <strong>${escapeHtml(data.metrics.routed_group)}</strong></span>
+        <span>Retrieval: <strong>${data.metrics.retrieval_ms} ms</strong></span>
+        <span>Total: <strong>${data.metrics.total_ms} ms</strong></span>
+      </div>
+      ${citesHtml}
+    </div>
+  `;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+async function handleAsk() {
+  const q = document.getElementById("query").value.trim();
+  const subject = document.getElementById("subject").value;
+  const useLlm = document.getElementById("useLlm").checked;
+  if (q.length < 2) return;
+
+  const btn = document.getElementById("askBtn");
+  btn.disabled = true;
+  btn.textContent = "Computing...";
+
+  try {
+    if (navigator.onLine) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 45000);
+      const r = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, subject, session_id: sessionId, use_llm: useLlm }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (r.ok) {
+        const data = await r.json();
+        renderResult(data);
+        updateStatsBadge();
+        return;
+      }
+    }
+    // Automatic Airplane Mode / Disconnected Fallback
+    const localRes = localSearch(q, subject);
+    if (localRes) {
+      renderResult(localRes);
+      await queueOfflineEvent(localRes, subject);
+    } else {
+      alert("Offline pack not cached yet. Connect once and click Refresh Offline Pack.");
+    }
+  } catch {
+    const localRes = localSearch(q, subject);
+    if (localRes) {
+      renderResult(localRes);
+      await queueOfflineEvent(localRes, subject);
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Ask Offline Tutor";
+  }
+}
+
+document.getElementById("askBtn").addEventListener("click", handleAsk);
+document.getElementById("clearBtn").addEventListener("click", () => {
+  document.getElementById("query").value = "";
+  document.getElementById("resultArea").innerHTML = "";
+});
+document.getElementById("syncPackBtn").addEventListener("click", refreshPack);
+document.querySelectorAll(".chip").forEach(el => {
+  el.addEventListener("click", () => {
+    document.getElementById("query").value = el.dataset.q;
+    handleAsk();
+  });
+});
+document.getElementById("calcBtn").addEventListener("click", () => {
+  const out = document.getElementById("manualCalcOut");
+  try {
+    const v = safeEvalMathJS(document.getElementById("manualCalc").value);
+    out.textContent = `Exact Result: ${Number(v.toPrecision(8))}`;
+  } catch (e) {
+    out.textContent = `Error: ${e.message}`;
+  }
+});
+
+window.addEventListener("online", updateNetUI);
+window.addEventListener("offline", updateNetUI);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => {});
+}
+
+updateNetUI();
+refreshPack();
+</script>
+</body>
+</html>
